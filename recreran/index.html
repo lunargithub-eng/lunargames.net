@@ -1,46 +1,83 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RecReran</title><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef7f6;--card:#fff;--ink:#12252b;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#11202a;--card:#1b303d;--ink:#e8f5f4;color-scheme:dark}}
-body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,sans-serif}
-nav{display:flex;flex-wrap:wrap;gap:20px;padding:14px 24px;background:#613d9e}
-nav a{color:#fff;text-decoration:none;font-weight:900}
-header{background:#0d8c8c;color:#fff;padding:48px 24px;text-align:center}
-h1{font-size:clamp(2.5rem,10vw,5rem);margin:0;font-weight:900}
-main{max-width:1000px;margin:auto;padding:16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
-.room{background:var(--card);border-radius:14px;overflow:hidden}
-.room div{height:110px;background:#613d9e;color:#fff;display:grid;place-items:center;font-size:3rem;font-weight:900}
-.room p{margin:12px}
-img{width:100%;border-radius:10px}
-footer{text-align:center;padding:24px}
+:root{--bg:#1d1f24;--card:#2a2d34;--ink:#f1f2f4;--dim:#9aa0aa;color-scheme:dark}
+:root.light{--bg:#f1f3f5;--card:#fff;--ink:#1d1f24;--dim:#636a75;color-scheme:light}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.5 Nunito,sans-serif}
+a{color:inherit;text-decoration:none}
+header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 4%;background:var(--card);border-bottom:4px solid #0d8c8c}
+header b{font-size:1.4rem;font-weight:900;margin-right:auto}
+button,.btn,input{font:inherit;border:0;border-radius:8px;padding:7px 14px;background:var(--bg);color:var(--ink)}
+button{cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;max-width:960px;margin:20px auto;padding:0 14px}
+.tiles a{height:130px;border-radius:12px;display:grid;place-items:center;font-size:1.5rem;font-weight:900;color:#fff;background:#613d9e}
+.tiles a:nth-child(2){background:#0d8c8c}.tiles a:nth-child(3){background:#b0476f}
+#status{text-align:center;color:var(--dim)}
+main{max-width:960px;margin:auto;padding:14px;display:grid;grid-template-columns:220px 1fr;gap:18px;align-items:start}
+@media(max-width:700px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:14px}
+.tile{height:100px;border-radius:8px;background:#613d9e;color:#fff;display:grid;place-items:center;font-size:2.5rem;font-weight:900}
+.card img{width:100%;border-radius:8px}
+small{color:var(--dim)}
+dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width:min(420px,90vw)}
+dialog input{width:100%;box-sizing:border-box}
 </style></head><body>
-<nav><a href="../homepage/">Lunar Game</a><a href="#rooms">Rooms</a><a href="#players">Players</a><a href="#photos">Photos</a></nav>
-<header><h1>RecReran</h1><p id="status">Checking the server…</p></header>
+<header><b>RecReran</b><a class="btn" href="../games/">All games</a><button id="find">Search</button><button id="theme">Light / dark</button></header>
+<div class="tiles"><a href="#rooms">Rooms</a><a href="#feed">Photos</a><a href="../homepage/">Lunar Game</a></div>
+<p id="status">Checking the server…</p>
 <main>
-<h2 id="rooms">Rooms</h2><div class="grid" id="roomList"></div>
-<h2 id="players">Players online</h2><p id="playerList"></p>
-<h2 id="photos">Photos</h2><div class="grid" id="photoList"></div>
-</main><footer>RecReran is a fan-made project and is not affiliated with Rec Room.</footer>
+<aside id="rooms" class="card"><h3>Featured rooms</h3><div id="roomList"></div></aside>
+<section id="feed"><h2>What’s happening in RecReran</h2><div id="photoList"></div></section>
+</main>
+<dialog id="box"><input id="q" placeholder="Search rooms and players" aria-label="Search"><div id="results"></div><form method="dialog"><button>Close</button></form></dialog>
+<p style="text-align:center"><small>Fan-made project, not affiliated with Rec Room.</small></p>
 <script>
 const API = "https://api.lunargame.net";
 const $ = id => document.getElementById(id);
-const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text || "" });
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text || "", className: cls || "" });
+let rooms = [];
+try { if (localStorage.theme === "light") document.documentElement.className = "light"; } catch {}
+$("theme").onclick = () => {
+  const light = document.documentElement.classList.toggle("light");
+  try { localStorage.theme = light ? "light" : "dark"; } catch {}
+};
+function search() {
+  const q = $("q").value.toLowerCase();
+  const hits = rooms.flatMap(r => [`Room: ${r.name}`, ...r.names.map(n => `Player: ${n} (in ${r.name})`)])
+    .filter(t => t.toLowerCase().includes(q));
+  $("results").replaceChildren(...(hits.length ? hits : ["No results"]).map(t => el("p", t)));
+}
+$("find").onclick = () => { search(); $("box").showModal(); };
+$("q").oninput = search;
+let shown;
 async function load() {
   try {
     const d = await (await fetch(API + "/api")).json();
-    const names = d.rooms.flatMap(r => r.names);
-    $("status").textContent = `${names.length} playing in public rooms`;
-    $("roomList").replaceChildren(...d.rooms.map(r => {
-      const card = el("article"), info = el("p", `${r.name}, ${r.players} of ${r.max} players`);
-      card.className = "room"; card.append(el("div", r.name[0]), info); return card;
+    rooms = d.rooms;
+    $("status").textContent = `${rooms.reduce((n, r) => n + r.players, 0)} playing in public rooms`;
+    $("roomList").replaceChildren(...rooms.slice(0, 5).map(r => {
+      const box = el("div");
+      box.append(el("div", r.name[0], "tile"), el("p", `${r.name}, ${r.players}/${r.max}`));
+      return box;
     }));
-    if (!d.rooms.length) $("roomList").textContent = "No published rooms yet. Publish one from your watch.";
-    $("playerList").textContent = names.join(", ") || "Nobody is in a public room right now.";
-    $("photoList").replaceChildren(...d.photos.map(p => Object.assign(el("img"), { src: API + p, alt: "Player photo", loading: "lazy" })));
-    if (!d.photos.length) $("photoList").textContent = "No photos yet. Take one in game.";
-  } catch { $("status").textContent = "The game server is offline."; }
+    if (!rooms.length) $("roomList").textContent = "No published rooms yet.";
+    if (shown !== String(d.photos)) {
+      shown = String(d.photos);
+      $("photoList").replaceChildren(...d.photos.map(p => {
+        const post = el("article", "", "card");
+        const img = Object.assign(el("img"), { src: API + p, alt: "Player photo", loading: "lazy" });
+        post.append(img, el("small", new Date(parseInt(p.split("/").pop()) * 1000).toLocaleDateString()));
+        return post;
+      }));
+      if (!d.photos.length) $("photoList").textContent = "No photos yet. Take one in game.";
+    }
+  } catch {
+    $("status").textContent = "The game server is offline.";
+    if (!shown) {
+      $("roomList").textContent = "Rooms appear when the server is on.";
+      $("photoList").textContent = "Photos appear when the server is on.";
+    }
+  }
 }
 load(); setInterval(load, 15000);
 </script></body></html>
